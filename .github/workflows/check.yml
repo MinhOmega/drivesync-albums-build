@@ -35,7 +35,7 @@ jobs:
           [[ "$GROUPS_IN" =~ ^[a-z0-9,]+$ ]] || { echo "bad groups"; exit 1; }
           node -e '
             const want = process.env.GROUPS_IN.split(",");
-            const all = [["types",1],["unit",4],["e2e",9],["consumer",1]];
+            const all = [["types",1],["unit",6],["e2e",9],["consumer",1]];
             const jobs = all.filter(([g]) => want.includes("all") || want.includes(g))
               .flatMap(([g,n]) => Array.from({length:n},(_,i)=>({group:g,shard:`${i+1}/${n}`,id:`${g}-${i+1}`})));
             if (!jobs.length) process.exit(1);
