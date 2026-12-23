@@ -4,9 +4,7 @@ set -euo pipefail
 mkdir -p "$LOGS"
 key="$RUNNER_TEMP/deploy_key"; trap 'rm -f "$key"' EXIT
 (umask 077; printf '%s\n' "$DEPLOY_KEY" > "$key"); unset DEPLOY_KEY
-# GitHub's published host keys, from its API over TLS.
-curl -fsS https://api.github.com/meta | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>JSON.parse(s).ssh_keys.forEach(k=>console.log("github.com "+k)))' > "$RUNNER_TEMP/known_hosts"
-export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o StrictHostKeyChecking=yes"
+export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$GITHUB_WORKSPACE/known_hosts -o StrictHostKeyChecking=yes"
 {
   git init -q "$SRC"; cd "$SRC"
   git fetch -q --depth 1 git@github.com:MinhOmega/drivesync-albums.git "$SHA"

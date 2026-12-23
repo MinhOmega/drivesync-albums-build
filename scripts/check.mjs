@@ -6,6 +6,7 @@ import { join } from 'node:path';
 
 const [group, shard = '1/1'] = process.argv.slice(2);
 const SRC = process.env.SRC, LOGS = process.env.LOGS;
+const LOCAL_ONLY = new URL('./local-only.mjs', import.meta.url).href;
 mkdirSync(LOGS, { recursive: true });
 const [index, total] = shard.split('/').map(Number);
 const results = [];
@@ -14,7 +15,7 @@ function run(label, cmd, args, minutes) {
   return new Promise((done) => {
     const started = Date.now(), file = join(LOGS, `${label.replace(/[^\w.-]/g, '_')}.log`);
     const out = createWriteStream(file);
-    const child = spawn(cmd, args, { cwd: SRC, env: process.env, detached: true });
+    const child = spawn(cmd, args, { cwd: SRC, env: { ...process.env, NODE_OPTIONS: `--import=${LOCAL_ONLY}` }, detached: true });
     child.stdout.pipe(out, { end: false }); child.stderr.pipe(out, { end: false });
     let timedOut = false;
     const kill = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch {} };
