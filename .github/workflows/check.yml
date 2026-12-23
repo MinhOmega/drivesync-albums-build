@@ -1,0 +1,90 @@
+name: check
+run-name: check ${{ inputs.sha }}
+# Validates one commit of a private repository. This log is public, so it shows numbers only.
+# Details are encrypted for the owner and kept for three days.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full commit SHA in the private repository
+        type: string
+        required: true
+      groups:
+        description: all, or a comma list of types, unit, e2e, consumer
+        type: string
+        default: all
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ inputs.sha }}-${{ inputs.groups }}
+  cancel-in-progress: true
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+    steps:
+      - id: plan
+        env:
+          SHA: ${{ inputs.sha }}
+          GROUPS_IN: ${{ inputs.groups }}
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "sha must be 40 hex characters"; exit 1; }
+          [[ "$GROUPS_IN" =~ ^[a-z0-9,]+$ ]] || { echo "bad groups"; exit 1; }
+          node -e '
+            const want = process.env.GROUPS_IN.split(",");
+            const all = [["types",1],["unit",4],["e2e",9],["consumer",1]];
+            const jobs = all.filter(([g]) => want.includes("all") || want.includes(g))
+              .flatMap(([g,n]) => Array.from({length:n},(_,i)=>({group:g,shard:`${i+1}/${n}`,id:`${g}-${i+1}`})));
+            if (!jobs.length) process.exit(1);
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, "jobs=" + JSON.stringify(jobs) + "\n");'
+  run:
+    needs: plan
+    name: ${{ matrix.job.group }} ${{ matrix.job.shard }}
+    runs-on: ubuntu-24.04
+    environment: private-source
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    env:
+      SRC: ${{ github.workspace }}/../source
+      LOGS: ${{ github.workspace }}/../logs
+      TZ: Asia/Ho_Chi_Minh
+      CHROME_PATH: /usr/bin/google-chrome
+      WRANGLER_SEND_METRICS: 'false'
+      ASTRO_TELEMETRY_DISABLED: '1'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Fetch the source (quiet)
+        env:
+          DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          SHA: ${{ inputs.sha }}
+        run: bash scripts/fetch.sh
+      - name: Check
+        run: node scripts/check.mjs "${{ matrix.job.group }}" "${{ matrix.job.shard }}"
+      - name: Encrypt the details
+        if: always()
+        run: |
+          mkdir -p "$LOGS"
+          tar -czf details.tgz -C "$LOGS" .
+          node scripts/seal.mjs details.tgz details.sealed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.job.id }}
+          path: details.sealed
+          retention-days: 3
+      - name: Remove the source
+        if: always()
+        run: rm -rf "$SRC" "$LOGS" details.tgz

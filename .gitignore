@@ -1,0 +1,4 @@
+node_modules/
+*.sealed
+*.tgz
+*.pem.private
