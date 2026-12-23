@@ -13,7 +13,10 @@ export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=
 rm -f "$key"
 cd "$SRC"
 # No Cloudflare account here: every binding stays local, and secrets are throwaway values.
-sed -i -E 's/"remote"[[:space:]]*:[[:space:]]*true/"remote": false/' wrangler.jsonc worker/wrangler.jsonc
+# The unit group keeps the committed config: one suite compares it with the deploy manual.
+if [ "${GROUP:-}" != unit ]; then
+  sed -i -E 's/"remote"[[:space:]]*:[[:space:]]*true/"remote": false/' wrangler.jsonc worker/wrangler.jsonc
+fi
 printf 'BETTER_AUTH_SECRET=%s\nEMAIL_PROVIDER=stub\nPUBLIC_APP_URL=http://localhost:4321\n' "$(openssl rand -hex 32)" > .dev.vars
 npm install -g corepack@latest >> "$LOGS/install.log" 2>&1 && corepack enable >> "$LOGS/install.log" 2>&1
 pnpm install --frozen-lockfile >> "$LOGS/install.log" 2>&1 || { echo "dependency install failed"; exit 1; }

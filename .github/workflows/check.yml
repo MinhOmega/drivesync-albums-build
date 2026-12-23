@@ -69,6 +69,7 @@ jobs:
       - name: Fetch the source (quiet)
         env:
           DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          GROUP: ${{ matrix.job.group }}
           SHA: ${{ inputs.sha }}
         run: bash scripts/fetch.sh
       - name: Check
